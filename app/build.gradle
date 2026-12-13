@@ -34,8 +34,8 @@ android {
         applicationId "io.github.devriesl.raptormark"
         minSdkVersion 30
         targetSdkVersion 35
-        versionCode 11
-        versionName "2.1.1"
+        versionCode 17
+        versionName "2.1.7"
 
         ndk {
             //noinspection ChromeOsAbiSupport
@@ -45,12 +45,13 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
-    ndkVersion "27.0.12077973"
+    ndkVersion "30.0.16248370"
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"
