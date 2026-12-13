@@ -47,8 +47,6 @@
     <string name="about_version_text">Version:</string>
     <string name="about_author_text">Entwickelt von</string>
     <string name="about_author_name">Devries</string>
-    <string name="about_script_text">FIO-Skript von</string>
-    <string name="about_script_name">HOMOLAB</string>
     <string name="about_author_email">therkduan@gmail.com</string>
     <string name="about_author_weibo">https://weibo.com/2213561393</string>
     <string name="about_author_weibo_uid">2213561393</string>

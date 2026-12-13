@@ -10,76 +10,71 @@ import java.io.File
 
 class BenchmarkTest(
     val testCase: TestCase,
-    val settingSharedPrefs: SettingSharedPrefs
+    private val settingSharedPrefs: SettingSharedPrefs
 ) {
-    private val filePath = getRandomFilePath()
-
     var testResult: TestResult? by mutableStateOf(null)
         private set
 
     var nativeResult: String? = null
 
+    private var tempTestFilePath: String? = null
+
     val nativeListener: NativeListener = object : NativeListener {
         override fun onTestResult(result: String) {
-            nativeResult = listOfNotNull(nativeResult, result).joinToString(System.lineSeparator())
-            testResult = parseResult(nativeResult ?: return)
+            nativeResult = listOfNotNull(nativeResult, result)
+                .joinToString(System.lineSeparator())
+            testResult = parseResult(nativeResult!!)
         }
     }
 
-    fun nativeTest(jsonCommand: String): Int {
-        return NativeHandler.native_FIOTest(jsonCommand)
-    }
+    fun nativeTest(jsonCommand: String): Int = NativeHandler.native_FIOTest(jsonCommand)
 
     fun runTest(): String? {
         nativeResult = null
-
         NativeHandler.registerListener(nativeListener)
         val options = testOptionsBuilder()
-        val ret = nativeTest(options)
+        nativeTest(options)
         NativeHandler.unregisterListener(nativeListener)
-
-        val testFile = File(filePath)
-        if (testFile.exists()) testFile.delete()
-
+        tempTestFilePath?.let { path ->
+            val tempFile = File(path)
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+        }
         return nativeResult
     }
 
     fun createOption(name: String, value: String? = null): JSONObject {
-        val jsonOption = JSONObject()
-        jsonOption.put("name", name)
-        jsonOption.put("value", value)
-        return jsonOption
+        return JSONObject().apply {
+            put("name", name)
+            if (value != null) {
+                put("value", value)
+            }
+        }
     }
 
     fun testOptionsBuilder(): String {
-        val root = JSONObject()
         val options = JSONArray()
 
-        root.put("shortopts", false)
+        val filePath = getRandomFilePath()
+        tempTestFilePath = filePath
 
         options.put(createOption(Constants.NEW_JOB_OPT_NAME, testCase.name))
         options.put(createOption(Constants.FILE_PATH_OPT_NAME, filePath))
         options.put(createOption(Constants.IO_TYPE_OPT_NAME, testCase.type))
-        options.put(
-            createOption(
-                Constants.IO_DEPTH_OPT_NAME,
-                testCase.ioDepth.toString()
-            )
-        )
+        options.put(createOption(Constants.IO_DEPTH_OPT_NAME, testCase.ioDepth.toString()))
         options.put(
             createOption(
                 Constants.RUNTIME_OPT_NAME,
                 SettingOptions.RUNTIME_LIMIT.dataImpl.getValue(settingSharedPrefs)
             )
         )
+        val blockSizeOption =
+            if (testCase.isSeqRw()) SettingOptions.SEQ_BLOCK_SIZE else SettingOptions.RAND_BLOCK_SIZE
         options.put(
             createOption(
                 Constants.BLOCK_SIZE_OPT_NAME,
-                if (testCase.isSeqRw()) {
-                    SettingOptions.SEQ_BLOCK_SIZE.dataImpl.getValue(settingSharedPrefs)
-                } else {
-                    SettingOptions.RAND_BLOCK_SIZE.dataImpl.getValue(settingSharedPrefs)
-                }
+                blockSizeOption.dataImpl.getValue(settingSharedPrefs)
             )
         )
         options.put(
@@ -95,17 +90,16 @@ class BenchmarkTest(
                 SettingOptions.IO_ENGINE.dataImpl.getValue(settingSharedPrefs)
             )
         )
+        options.put(createOption(Constants.NUM_THREADS_OPT_NAME, testCase.numJobs.toString()))
+        testCase.rwMixWrite?.let { rwMixWrite ->
+            options.put(createOption(Constants.RW_MIX_WRITE_OPT_NAME, rwMixWrite.toString()))
+        }
         options.put(
             createOption(
-                Constants.NUM_THREADS_OPT_NAME,
-                testCase.numJobs.toString()
+                Constants.ETA_PRINT_OPT_NAME,
+                Constants.CONSTANT_ETA_PRINT_VALUE
             )
         )
-        testCase.rwMixWrite?.let {
-            options.put(createOption(Constants.RW_MIX_WRITE_OPT_NAME, it.toString()))
-        }
-
-        options.put(createOption(Constants.ETA_PRINT_OPT_NAME, Constants.CONSTANT_ETA_PRINT_VALUE))
         options.put(
             createOption(
                 Constants.OUTPUT_FORMAT_OPT_NAME,
@@ -113,68 +107,75 @@ class BenchmarkTest(
             )
         )
 
+        val root = JSONObject()
+        root.put("shortopts", false)
         root.put("options", options)
-
         return root.toString()
     }
 
     private fun getRandomFilePath(): String {
-        val randomSuffix = List(FILE_SUFFIX_LENGTH) {
-            (('a'..'z') + ('A'..'Z') + ('0'..'9')).random()
-        }.joinToString("")
-
-        return settingSharedPrefs.getTestDirPath() + "/" + testCase.name + randomSuffix
+        val suffix = buildString {
+            repeat(FILE_SUFFIX_LENGTH) {
+                append(RANDOM_SUFFIX_CHARS.random())
+            }
+        }
+        return settingSharedPrefs.getTestDirPath() + "/" + testCase.name + suffix
     }
 
     companion object {
         const val FILE_SUFFIX_LENGTH = 8
 
+        private val RANDOM_SUFFIX_CHARS = ('a'..'z') + ('A'..'Z') + ('0'..'9')
+
         @JvmStatic
         fun parseResult(result: String): TestResult? {
-            var jobsId: String? = null
-            var sumOfBwBytes: Long = 0
-            var sumOfRdIoPerSec = 0.0
-            var sumOfWrIoPerSec = 0.0
-            var sumOfRdAvgClatNs = 0.0
-            var sumOfWrAvgClatNs = 0.0
-
-            val jsonResult = JSONObject(result)
-            val jobsArray = jsonResult.getJSONArray("jobs")
-            for (i in 0 until jobsArray.length()) {
-                val jobObject: JSONObject = jobsArray.getJSONObject(i)
-                if (jobsId.isNullOrEmpty()) {
-                    jobsId = jobObject.getString("jobname")
-                }
-
-                val rdObject: JSONObject = jobObject.getJSONObject("read")
-                sumOfBwBytes += rdObject.getLong("bw_bytes")
-                sumOfRdIoPerSec += rdObject.getDouble("iops")
-                val rdClatObject: JSONObject = rdObject.getJSONObject("clat_ns")
-                sumOfRdAvgClatNs += rdClatObject.getDouble("mean")
-                val wrObject: JSONObject = jobObject.getJSONObject("write")
-                sumOfBwBytes += wrObject.getLong("bw_bytes")
-                sumOfWrIoPerSec += wrObject.getDouble("iops")
-                val wrClatObject: JSONObject = wrObject.getJSONObject("clat_ns")
-                sumOfWrAvgClatNs += wrClatObject.getDouble("mean")
+            val root = JSONObject(result)
+            val jobs = root.getJSONArray("jobs")
+            if (jobs.length() == 0) {
+                return null
             }
 
-            val sumOfBw = (sumOfBwBytes / 1000 / 1000).toInt()
-            val jobsRdAvgClat = (sumOfRdAvgClatNs / jobsArray.length() / 1000).toInt()
-            val jobsWrAvgClat = (sumOfWrAvgClatNs / jobsArray.length() / 1000).toInt()
+            var jobName = ""
+            var sumBwBytes = 0L
+            var sumRdIops = 0.0
+            var sumWrIops = 0.0
+            var sumRdClat = 0.0
+            var sumWrClat = 0.0
+
+            for (i in 0 until jobs.length()) {
+                val job = jobs.getJSONObject(i)
+                if (jobName.isEmpty()) {
+                    jobName = job.optString("jobname")
+                }
+
+                val read = job.getJSONObject("read")
+                val write = job.getJSONObject("write")
+
+                sumBwBytes += read.getLong("bw_bytes")
+                sumBwBytes += write.getLong("bw_bytes")
+                sumRdIops += read.getDouble("iops")
+                sumWrIops += write.getDouble("iops")
+                sumRdClat += read.getJSONObject("clat_ns").getDouble("mean")
+                sumWrClat += write.getJSONObject("clat_ns").getDouble("mean")
+            }
+
+            val sumOfBw = (sumBwBytes / 1000 / 1000).toInt()
+            val rdAvg = (sumRdClat / jobs.length() / 1000).toInt()
+            val wrAvg = (sumWrClat / jobs.length() / 1000).toInt()
 
             return when {
-                jobsId?.contains("SEQ") == true -> {
-                    TestResult.SEQUENCE(sumOfBw)
-                }
-                jobsId?.contains("RAND") == true -> {
-                    TestResult.RANDOM((sumOfRdIoPerSec + sumOfWrIoPerSec).toInt(), jobsRdAvgClat + jobsWrAvgClat)
-                }
-                jobsId?.contains("MIX") == true -> {
-                    TestResult.MIX(sumOfRdIoPerSec.toInt(), sumOfWrIoPerSec.toInt(), jobsRdAvgClat, jobsWrAvgClat)
-                }
-                else -> {
-                    null
-                }
+                jobName.contains("SEQ") -> TestResult.SEQUENCE(sumOfBw)
+                jobName.contains("RAND") -> TestResult.RANDOM(
+                    (sumRdIops + sumWrIops).toInt(),
+                    rdAvg + wrAvg
+                )
+                jobName.contains("MIX") -> TestResult.MIX(
+                    sumRdIops.toInt(),
+                    sumWrIops.toInt(),
+                    rdAvg,
+                    wrAvg
+                )
+                else -> null
             }
         }
     }
