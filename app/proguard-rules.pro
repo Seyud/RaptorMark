@@ -34,3 +34,6 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
+
+# R8 full-mode defense: explicitly keep the Retrofit service interface (+ generic signatures)
+-keep interface io.github.devriesl.raptormark.data.network.GitHubService { *; }
