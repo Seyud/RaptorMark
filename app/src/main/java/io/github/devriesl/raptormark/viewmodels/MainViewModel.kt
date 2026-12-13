@@ -3,6 +3,7 @@ package io.github.devriesl.raptormark.viewmodels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,7 +26,8 @@ class MainViewModel @Inject constructor(
 
     fun updateContributors() {
         viewModelScope.launch(
-            context = CoroutineExceptionHandler { _, _ ->
+            context = CoroutineExceptionHandler { _, e ->
+                Log.e("ContributorsLoad", "updateContributors failed", e)
                 loadState = LoadState.Failed
             }
         ) {
