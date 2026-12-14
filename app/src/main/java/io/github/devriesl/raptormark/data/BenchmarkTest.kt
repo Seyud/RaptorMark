@@ -31,17 +31,25 @@ class BenchmarkTest(
 
     fun runTest(): String? {
         nativeResult = null
-        NativeHandler.registerListener(nativeListener)
-        val options = testOptionsBuilder()
-        nativeTest(options)
-        NativeHandler.unregisterListener(nativeListener)
-        tempTestFilePath?.let { path ->
-            val tempFile = File(path)
-            if (tempFile.exists()) {
-                tempFile.delete()
+        testResult = null
+        tempTestFilePath = null
+        return withFioCleanup(
+            unregister = { NativeHandler.unregisterListener(nativeListener) },
+            deleteFile = {
+                val path = tempTestFilePath
+                tempTestFilePath = null
+                if (path != null) {
+                    val file = File(path)
+                    if (file.exists() && !file.delete() && file.exists()) {
+                        throw java.io.IOException("Unable to delete FIO test file: $path")
+                    }
+                }
             }
+        ) {
+            NativeHandler.registerListener(nativeListener)
+            nativeTest(testOptionsBuilder())
+            nativeResult
         }
-        return nativeResult
     }
 
     fun createOption(name: String, value: String? = null): JSONObject {
@@ -145,7 +153,7 @@ class BenchmarkTest(
             for (i in 0 until jobs.length()) {
                 val job = jobs.getJSONObject(i)
                 if (jobName.isEmpty()) {
-                    jobName = job.optString("jobname")
+                    jobName = job.getString("jobname")
                 }
 
                 val read = job.getJSONObject("read")

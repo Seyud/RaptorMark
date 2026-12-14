@@ -42,7 +42,11 @@ class BenchmarkViewModel @Inject constructor(
                     return@forEach
                 }
             }
-            val calculatedScore = testItems.sumOf { it.testCase.weight * (it.testResult?.calculateScore() ?: 0.0) }.toInt()
+            val calculatedScore = testItems.sumOf {
+                if (testRecord.results.containsKey(it.testCase)) {
+                    it.testCase.weight * (it.testResult?.calculateScore() ?: 0.0)
+                } else 0.0
+            }.toInt()
             val finalTestRecord = TestRecord(calculatedScore).apply {
                 results = testRecord.results
             }
