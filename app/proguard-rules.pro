@@ -1,39 +1,32 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-# ===== Added for R8 release build =====
-# Keep generic signatures & annotations (Retrofit/Gson/Room/kotlinx-serialization rely on them)
+# Reflection metadata for Retrofit and Gson.
 -keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 
-# Retrofit + Gson models (JSON mapped by reflection)
--keep class io.github.devriesl.raptormark.data.network.** { *; }
+# Gson reflective fields and DTO instantiation.
+-keep,allowoptimization,allowobfuscation class io.github.devriesl.raptormark.data.network.Contributor {
+    @com.google.gson.annotations.SerializedName <fields>;
+    <init>(...);
+}
 
-# kotlinx-serialization @Serializable models & generated serializers
--keep class io.github.devriesl.raptormark.data.** { *; }
--keepclassmembers class io.github.devriesl.raptormark.data.** { *** Companion; }
+# Retain the suspend service boundary until minified release validation.
+-keep interface io.github.devriesl.raptormark.data.network.GitHubService { *; }
 
-# OkHttp optional TLS providers not bundled on Android
+# JNI FindClass, RegisterNatives and GetStaticMethodID.
+-keep class io.github.devriesl.raptormark.data.NativeHandler {
+    native int native_FIOTest(java.lang.String);
+    native java.lang.String native_ListEngines();
+    private static int updateStatus(java.lang.String);
+}
+
+# Stable historical JSON keys and FIO job names.
+-keep enum io.github.devriesl.raptormark.data.TestCase { *; }
+-keep class io.github.devriesl.raptormark.data.TestCase$** { *; }
+
+# Preserve persisted settings enum names; allow other members to shrink.
+-keep enum io.github.devriesl.raptormark.data.SettingOptions {
+    public static final io.github.devriesl.raptormark.data.SettingOptions *;
+}
+
+# Optional OkHttp TLS providers.
 -dontwarn org.bouncycastle.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
-
-# R8 full-mode defense: explicitly keep the Retrofit service interface (+ generic signatures)
--keep interface io.github.devriesl.raptormark.data.network.GitHubService { *; }
