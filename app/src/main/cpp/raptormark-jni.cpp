@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <string>
+#include <memory>
 #include <unistd.h>
 #include "cJSON.h"
 #include "common.h"
@@ -37,11 +38,18 @@ int updateStatusCallback(const char *msg) {
 
 JNIEXPORT jint JNICALL native_FIOTest(JNIEnv *env, jobject instance, jstring jsonCommand) {
     const char *jsonStr = env->GetStringUTFChars(jsonCommand, NULL);
+    auto releaseUtf = [env, jsonCommand](const char *str) {
+        env->ReleaseStringUTFChars(jsonCommand, str);
+    };
+    std::unique_ptr<const char, decltype(releaseUtf)> utf(jsonStr, releaseUtf);
+    if (!utf) return JNI_ERR;
+
     int ret, argc;
     char **argv;
     LibFIO libFio("fio", (void *)updateStatusCallback);
 
-    json2Options(jsonStr, &argc, &argv);
+    json2Options(utf.get(), &argc, &argv);
+    utf.reset();
     ret = libFio.fio(argc, argv);
     freeOptions(&argc, &argv);
 
@@ -55,8 +63,8 @@ JNIEXPORT jstring JNICALL native_ListEngines(JNIEnv *env, jobject instance) {
 
     engineNum = libFio.fio_list_ioengines(engineList);
 
-    cJSON *root = cJSON_CreateObject();
-    cJSON *engines = cJSON_AddArrayToObject(root, "engines");
+    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_CreateObject(), cJSON_Delete);
+    cJSON *engines = cJSON_AddArrayToObject(root.get(), "engines");
 
     if (engineNum > 0) {
         for (index = 0; index < engineNum; index++) {
@@ -73,7 +81,9 @@ JNIEXPORT jstring JNICALL native_ListEngines(JNIEnv *env, jobject instance) {
         LOGE("Could not find IO engine.");
     }
 
-    return env->NewStringUTF(cJSON_PrintUnformatted(root));
+    std::unique_ptr<char, decltype(&cJSON_free)> json(cJSON_PrintUnformatted(root.get()), cJSON_free);
+    if (!json) return nullptr;
+    return env->NewStringUTF(json.get());
 }
 
 #ifdef __cplusplus
