@@ -1,4 +1,5 @@
 #include <unistd.h>
+#include <memory>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -62,13 +63,13 @@ bool checkEngineAvailability(char *engine) {
 }
 
 void json2Options(const char *jsonStr, int *argc, char ***argv) {
-    cJSON *root, *options, *option, *shortOpts;
-    root = cJSON_Parse(jsonStr);
+    cJSON *options, *option, *shortOpts;
+    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_Parse(jsonStr), cJSON_Delete);
 
-    shortOpts = cJSON_GetObjectItem(root, "shortopts");
+    shortOpts = cJSON_GetObjectItem(root.get(), "shortopts");
     bool isShortOpts = cJSON_IsBool(shortOpts) && (shortOpts->type & cJSON_True);
 
-    options = cJSON_GetObjectItem(root, "options");
+    options = cJSON_GetObjectItem(root.get(), "options");
     *argc = (cJSON_GetArraySize(options) + 1);
     *argv = (char **) calloc(*argc, sizeof(char *));
 
